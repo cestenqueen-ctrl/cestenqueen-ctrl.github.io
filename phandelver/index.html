@@ -90,11 +90,38 @@ td:first-child { font-weight: 500; white-space: nowrap; }
 .end h2 { font-size: 26px; color: var(--accent); }
 .end p { margin: 6px 0 0; color: var(--muted); }
 @media (prefers-reduced-motion: no-preference) { .step { transition: opacity .2s; } }
+
+/* Spell list */
+.spells { margin-top: 40px; display: grid; gap: 14px; scroll-margin-top: 16px; }
+.spells > header { display: grid; gap: 6px; }
+.spells h2 { font-size: 30px; }
+.spells > header p { margin: 0; color: var(--muted); font-size: 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 15px; line-height: 1.2; }
+.chip small { display: block; font-size: 11px; color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--card); }
+.chip[aria-pressed="true"] small { color: var(--card); opacity: .85; }
+.search { width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 10px 12px; font-size: 17px; }
+.count { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.spell-list { display: grid; gap: 8px; }
+.spell { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 5px; min-width: 0; }
+.spell-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.spell h3 { font-family: var(--body); font-size: 19px; font-weight: 700; }
+.school { font-size: 14px; color: var(--muted); }
+.tag { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; border-radius: 4px; padding: 2px 6px; background: var(--accent-soft); color: var(--accent); }
+.tag.c { background: var(--tip); color: var(--gold); }
+.meta { font-size: 14px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.meta b { font-weight: 500; color: var(--ink); }
+.spell p { margin: 0; font-size: 16px; }
+.mat { font-size: 13px; color: var(--muted); font-style: italic; }
+.cls-list { font-size: 13px; color: var(--muted); }
+.spell-link { display: inline-block; margin-top: 4px; font-size: 16px; }
 </style>
 
 <div class="wrap" id="app"></div>
 
 <script src="data.js"></script>
+<script src="spells.js"></script>
 <script>
 (function () {
   const D = window.LEVELUP;
@@ -120,7 +147,55 @@ td:first-child { font-weight: 500; white-space: nowrap; }
             <span>${esc(p.race)} ${esc(p.cls)}</span>
             <i aria-hidden="true">→</i>
           </a>`).join("")}
-      </nav>`;
+      </nav>
+      <section class="spells" id="spells">
+        <header>
+          <div class="eyebrow">2014 Player's Handbook</div>
+          <h2>1st-level spells</h2>
+          <p>Every 1st-level spell, with the basics. Pick a class to see its list.</p>
+        </header>
+        <div class="chips" id="chips" role="group" aria-label="Filter by class"></div>
+        <input class="search" id="spell-search" type="search" placeholder="Search spells" aria-label="Search spells" autocomplete="off">
+        <div class="count" id="spell-count"></div>
+        <div class="spell-list" id="spell-list"></div>
+      </section>`;
+    spellList();
+  }
+
+  const CLASSES = ["Bard", "Druid", "Ranger", "Cleric", "Paladin", "Sorcerer", "Warlock", "Wizard"];
+  let spellClass = store.get("spell-class") || "All";
+  function spellList() {
+    const S = window.SPELLS1 || [];
+    const who = c => D.players.filter(p => p.cls === c).map(p => p.name.split(" ").pop()).join(", ");
+    const chips = document.getElementById("chips");
+    const search = document.getElementById("spell-search");
+    chips.innerHTML = ["All"].concat(CLASSES).map(c => {
+      const names = c === "All" ? "" : who(c);
+      return `<button type="button" class="chip" id="chip-${c.toLowerCase()}" data-c="${c}" aria-pressed="${c === spellClass}">${c}${names ? `<small>${esc(names)}</small>` : ""}</button>`;
+    }).join("");
+    function draw() {
+      const q = search.value.trim().toLowerCase();
+      const rows = S.filter(s => (spellClass === "All" || s.classes.includes(spellClass)) &&
+        (!q || (s.name + " " + s.summary).toLowerCase().includes(q)));
+      document.getElementById("spell-count").textContent = rows.length + " spell" + (rows.length === 1 ? "" : "s") + (spellClass === "All" ? "" : " for " + spellClass);
+      document.getElementById("spell-list").innerHTML = rows.map(s => `
+        <article class="spell">
+          <div class="spell-top"><h3>${esc(s.name)}</h3><span class="school">${esc(s.school)}</span>
+            ${s.conc ? `<span class="tag c">Concentration</span>` : ""}${s.ritual ? `<span class="tag">Ritual</span>` : ""}</div>
+          <div class="meta"><span><b>${esc(s.cast)}</b></span><span>${esc(s.range)}</span><span>${esc(s.comps)}</span><span>${esc(s.duration)}</span></div>
+          <p>${esc(s.summary)}</p>
+          ${s.material ? `<div class="mat">Material: ${esc(s.material)}</div>` : ""}
+          <div class="cls-list">${esc(s.classes.join(", "))}</div>
+        </article>`).join("") || `<p class="count">No spells match.</p>`;
+    }
+    chips.querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => {
+      spellClass = b.dataset.c;
+      store.set("spell-class", spellClass);
+      chips.querySelectorAll(".chip").forEach(x => x.setAttribute("aria-pressed", x === b));
+      draw();
+    }));
+    search.addEventListener("input", draw);
+    draw();
   }
 
   function stepHtml(s, n, p, key) {
@@ -145,6 +220,7 @@ td:first-child { font-weight: 500; white-space: nowrap; }
         <tbody>${s.table.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
     }
     if (s.tip) body += `<div class="tip">${s.tip}</div>`;
+    if (s.title === "Spells" || s.title === "Spellcasting starts") body += `<a class="spell-link" href="#spells-${p.cls.toLowerCase()}">See all 1st-level ${esc(p.cls.toLowerCase())} spells →</a>`;
     return `<section class="step" data-key="${key}">
       <div class="step-head"><span class="num">${n}</span><div><h3>${esc(s.title)}</h3><span class="ref">${esc(s.ref)}</span></div></div>
       <div class="step-body">${body}</div>
@@ -195,8 +271,11 @@ td:first-child { font-weight: 500; white-space: nowrap; }
   function route() {
     const id = location.hash.slice(1);
     const p = D.players.find(x => x.id === id);
+    const sc = id.startsWith("spells-") && CLASSES.find(c => c.toLowerCase() === id.slice(7));
+    if (sc) { spellClass = sc; store.set("spell-class", sc); }
     if (p) character(p); else picker();
-    window.scrollTo(0, 0);
+    if (sc || id === "spells") document.getElementById("spells").scrollIntoView();
+    else window.scrollTo(0, 0);
   }
   window.addEventListener("hashchange", route);
   route();
